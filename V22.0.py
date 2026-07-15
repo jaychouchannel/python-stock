@@ -549,11 +549,21 @@ def plot_v13_results(df, symbol):
 
 
 # --- 自动选股核心函数（增强版） ---
+# --- 自动选股核心函数（增强版）---
 def auto_select_stocks():
     """自动选股（增强版：通用模型+行业因子+放宽条件）"""
     print(f"{Color.PURPLE}=" * 80 + Color.RESET)
-    print(f"{Color.PURPLE}📈 自动选股模块（增强版V13.0）{Color.RESET}")
+    print(f"{Color.PURPLE}📈 自定义股票池选股模块（增强版V13.0）{Color.RESET}")
     print(f"{Color.PURPLE}=" * 80 + Color.RESET)
+
+    # ============== 这里改成手动输入股票代码 ==============
+    input_str = input(f"{Color.YELLOW}请输入你要分析的股票代码，用逗号/空格分隔：{Color.RESET}").strip()
+    # 支持逗号、空格、中文逗号分隔
+    import re
+    STOCK_POOL = re.split(r'[,，\s]+', input_str)
+    STOCK_POOL = [code.strip() for code in STOCK_POOL if code.strip()]
+    # ======================================================
+
     print(f"{Color.BLUE}【选股配置】{Color.RESET}")
     print(f"├─ 股票池：{', '.join(STOCK_POOL)}（共{len(STOCK_POOL)}只标的）")
     print(
@@ -633,11 +643,12 @@ def auto_select_stocks():
 
     # 选股建议
     print(f"\n{Color.CYAN}【选股建议】{Color.RESET}")
-    top_stock = selection_results[0]
-    print(f"├─ 首选标的：{top_stock['code']} | 上涨概率 {top_stock['prob']:.2%} | 趋势得分 {top_stock['trend_score']}")
-    print(
-        f"├─ 准确率评估：{acc_color}{top_stock['test_acc']:.2%}{Color.RESET} | {'有参考价值' if top_stock['test_acc'] > 0.55 else '参考价值有限' if top_stock['test_acc'] > 0.5 else '建议反着操作'}")
-    print(f"├─ 操作建议：{Color.GREEN}小仓位介入（≤10%仓位），严格执行ATR止盈止损{Color.RESET}")
+    if selection_results:
+        top_stock = selection_results[0]
+        print(f"├─ 首选标的：{top_stock['code']} | 上涨概率 {top_stock['prob']:.2%} | 趋势得分 {top_stock['trend_score']}")
+        print(
+            f"├─ 准确率评估：{acc_color}{top_stock['test_acc']:.2%}{Color.RESET} | {'有参考价值' if top_stock['test_acc'] > 0.55 else '参考价值有限' if top_stock['test_acc'] > 0.5 else '建议反着操作'}")
+        print(f"├─ 操作建议：{Color.GREEN}小仓位介入（≤10%仓位），严格执行ATR止盈止损{Color.RESET}")
     print(f"└─ 风险提示：{Color.YELLOW}选股结果仅为参考，实盘需结合市场环境和个人风险承受能力{Color.RESET}")
     print(f"{Color.PURPLE}=" * 80 + Color.RESET)
 
@@ -645,6 +656,9 @@ def auto_select_stocks():
     save_path = f"auto_selection_enhanced_result_{datetime.datetime.now().strftime('%Y%m%d')}.csv"
     pd.DataFrame(selection_results).to_csv(save_path, index=False, encoding='utf-8-sig')
     print(f"{Color.GREEN}✅ 增强版选股结果已保存至：{save_path}{Color.RESET}")
+
+    # 生成新手实操建议
+    generate_trade_advice(selection_results)
 
 
 # --- 启动函数 ---

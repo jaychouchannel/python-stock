@@ -6,22 +6,26 @@ from sklearn.model_selection import GridSearchCV
 import matplotlib.pyplot as plt
 import datetime
 import logging
+import os
+import itertools
+import warnings
+warnings.filterwarnings('ignore')
 
-# --- 1. 环境配置 ---
-# 中文显示配置
 plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
 plt.rcParams['axes.unicode_minus'] = False
 
-# 日志配置（记录策略运行过程，便于排查问题）
+OUTPUT_DIR = "output"
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+
 logging.basicConfig(
-    filename=f"stock_strategy_{datetime.datetime.now().strftime('%Y%m%d')}.log",
+    filename=os.path.join(OUTPUT_DIR, f"stock_strategy_{datetime.datetime.now().strftime('%Y%m%d')}.log"),
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
-    encoding='utf-8'  # 解决中文日志乱码
+    encoding='utf-8'
 )
 
 
-# 终端颜色配置（增强可读性）
+# 终端颜色配置
 class Color:
     RED = '\033[91m'
     GREEN = '\033[92m'
@@ -32,25 +36,42 @@ class Color:
     RESET = '\033[0m'
 
 
-# --- 自动选股配置 ---
-# 预设股票池（可自行修改）
+# 实盘交易规则
+TRADING_RULES = {
+    'slippage': 0.001,
+    'commission_rate': 0.0003,
+    'stamp_tax': 0.001,
+    'min_commission': 5,
+    'max_position_ratio': 0.8,
+    'limit_up_down': 0.1
+}
+
+# 回测默认参数
+DEFAULT_PARAMS = {
+    'min_prob': 0.5,
+    'stop_profit_atr': 1.5,
+    'stop_loss_atr': 2.0,
+    'stop_loss_rate': 0.02,
+    'max_pos': 0.8,
+    'initial_capital': 100000,
+    'commission': 0.0012
+}
+
+# 自动选股配置
 STOCK_POOL = [
     "600519", "601868", "000858", "002594", "601318",
     "000333", "600036", "002415", "300750", "600887"
 ]
-# 选股条件（放宽门槛）
 SELECTION_CONDITIONS = {
-    "min_prob": 0.5,  # 最低上涨概率（从0.55降到0.5）
-    "min_trend_score": 0.0,  # 最低趋势得分
-    "max_mdd": -0.3  # 最大回撤阈值（从-0.2放宽到-0.3）
+    "min_prob": 0.5,
+    "min_trend_score": 0.0,
+    "max_mdd": -0.3
 }
-# 股票-行业映射（新增行业因子）
 STOCK_INDUSTRY = {
     "600519": "白酒", "601868": "航运", "000858": "白酒", "002594": "锂电池",
     "601318": "保险", "000333": "家电", "600036": "银行", "002415": "半导体",
     "300750": "锂电池", "600887": "乳业"
 }
-# 行业编码（转为数值特征）
 INDUSTRY_MAP = {"白酒": 1, "航运": 2, "锂电池": 3, "保险": 4, "家电": 5, "银行": 6, "半导体": 7, "乳业": 8}
 
 
@@ -652,65 +673,12 @@ def auto_select_stocks():
     print(f"└─ 风险提示：{Color.YELLOW}选股结果仅为参考，实盘需结合市场环境和个人风险承受能力{Color.RESET}")
     print(f"{Color.PURPLE}=" * 80 + Color.RESET)
 
-    # 保存选股结果到CSV
-    save_path = f"auto_selection_enhanced_result_{datetime.datetime.now().strftime('%Y%m%d')}.csv"
+    save_path = os.path.join(OUTPUT_DIR, f"auto_selection_enhanced_result_{datetime.datetime.now().strftime('%Y%m%d')}.csv")
     pd.DataFrame(selection_results).to_csv(save_path, index=False, encoding='utf-8-sig')
     print(f"{Color.GREEN}✅ 增强版选股结果已保存至：{save_path}{Color.RESET}")
 
     # 生成新手实操建议
     generate_trade_advice(selection_results)
-
-
-# --- 启动函数 ---
-if __name__ == "__main__":
-    print(f"{Color.BLUE}=" * 80 + Color.RESET)
-    print(f"{Color.BLUE}📈 股票量化策略 V13.0（增强版）{Color.RESET}")
-    print(f"{Color.BLUE}🔧 核心优化：8维特征+通用模型+行业因子+参数调优+放宽选股条件{Color.RESET}")
-    print(f"{Color.BLUE}💡 功能：单只股票增强版回测 | 自动选股（高准确率版）{Color.RESET}")
-    print(f"{Color.BLUE}=" * 80 + Color.RESET)
-
-    # 选择功能
-    print(f"\n{Color.YELLOW}请选择功能：{Color.RESET}")
-    print(f"1. 单只股票增强版回测（提升预测准确率）")
-    print(f"2. 自动选股（增强版，放宽条件）")
-    choice = input(f"输入数字（1/2）：").strip()
-
-    if choice == "1":
-        # 单只股票增强版回测
-        stock_code = input(f"\n{Color.YELLOW}请输入要测试的股票代码（如 002415/600519）：{Color.RESET}").strip()
-        data = get_v13_data(stock_code)
-        if data is not None:
-            data = engineer_v13(data, stock_code)
-            run_v13_engine(data, stock_code)
-            print(f"\n{Color.GREEN}🎉 增强版回测执行完毕！预测准确率已优化，建议查看报告和图表。{Color.RESET}")
-        else:
-            print(f"\n{Color.RED}❌ 策略运行失败，请检查股票代码或网络连接。{Color.RESET}")
-    elif choice == "2":
-        # 自动选股（增强版）
-        auto_select_stocks()
-    else:
-        print(f"{Color.RED}❌ 无效选择，请输入1或2{Color.RESET}")
-
-
-# --- 新增：新手实操交易建议生成函数 ---
-# --- 新增：新手实操交易建议生成函数（完整无依赖版） ---
-# 先补充必要导入（如果原代码已有，可跳过）
-import datetime
-import pandas as pd
-
-
-# 补充颜色常量（和原代码保持一致）
-class Color:
-    PURPLE = '\033[95m'
-    CYAN = '\033[96m'
-    DARKCYAN = '\033[36m'
-    BLUE = '\033[94m'
-    GREEN = '\033[92m'
-    YELLOW = '\033[93m'
-    RED = '\033[91m'
-    BOLD = '\033[1m'
-    UNDERLINE = '\033[4m'
-    RESET = '\033[0m'
 
 
 def generate_trade_advice(selection_results):
@@ -786,23 +754,343 @@ def generate_trade_advice(selection_results):
         print(f"   └─ 步骤4：触发任何一个卖出条件，立即执行，别犹豫！")
 
     # 保存建议到CSV
-    save_path = f"trade_advice_{datetime.datetime.now().strftime('%Y%m%d')}.csv"
+    save_path = os.path.join(OUTPUT_DIR, f"trade_advice_{datetime.datetime.now().strftime('%Y%m%d')}.csv")
     pd.DataFrame(selection_results).to_csv(save_path, index=False, encoding='utf-8-sig')
     print("\n" + Color.GREEN + f"✅ 实操建议已保存到：{save_path}" + Color.RESET)
     print(Color.RED + "⚠️  风险提示：以上建议仅为技术分析参考，不构成投资建议！新手先小仓位试错，别梭哈！" + Color.RESET)
     print("=" * 80)
     return selection_results
 
-# --- 关键：修改自动选股函数的调用位置（必看） ---
-# 找到原代码中「自动选股」的主逻辑（比如 auto_select_stocks 函数末尾），添加：
-# 示例：原 auto_select_stocks 函数的最后几行应该是这样的：
-# def auto_select_stocks():
-#     ...（选股逻辑）...
-#     # 打印选股结果表格
-#     print(选股结果表格)
-#     # 保存选股结果
-#     pd.DataFrame(results).to_csv("选股结果.csv", index=False)
-#
-#     # ===== 在这里添加下面这行代码 =====
-#     results = generate_trade_advice(results)  # 调用实操建议函数
-#     return results
+
+# ==================== 新功能：批量回测 ====================
+def batch_backtest():
+    """菜单3：多股票批量回测，汇总到 CSV"""
+    print(f"\n{Color.PURPLE}===== 批量回测 ====={Color.RESET}")
+    codes_input = input(f"{Color.YELLOW}输入股票代码（多个用逗号分隔）：{Color.RESET}").strip()
+    codes = [c.strip() for c in codes_input.replace('，', ',').split(',') if c.strip()]
+    if not codes:
+        print(f"{Color.RED}❌ 无有效股票代码{Color.RESET}")
+        return
+
+    results = []
+    for code in codes:
+        print(f"\n{Color.BLUE}--- {code} ---{Color.RESET}")
+        df = get_v13_data(code, is_general=True)
+        if df is None or len(df) < 150:
+            print(f"{Color.RED}{code} 数据不足，跳过{Color.RESET}")
+            continue
+        df = engineer_v13(df, code)
+        df = run_v13_engine(df, code, is_selection=False, general_model=None)
+        if df is None:
+            continue
+        final = df['Equity'].iloc[-1]
+        base = df['Base_Equity'].iloc[-1]
+        ret = final / 100000 - 1
+        base_ret = base / 100000 - 1
+        sharpe = (df['Strategy_Ret'].mean() / (df['Strategy_Ret'].std() + 1e-8)) * np.sqrt(252)
+        mdd = ((df['Equity'] - df['Equity'].cummax()) / df['Equity'].cummax()).min()
+        win_rate = (df['Strategy_Ret'] > 0).mean()
+        results.append({
+            '代码': code, '最终净值': round(final, 2),
+            '收益率': f"{ret:.2%}", '基准收益': f"{base_ret:.2%}",
+            '夏普比率': round(sharpe, 4),
+            '最大回撤': f"{mdd:.2%}", '日胜率': f"{win_rate:.2%}"
+        })
+
+    if results:
+        summary = pd.DataFrame(results)
+        print(f"\n{Color.GREEN}===== 批量回测汇总 ====={Color.RESET}")
+        print(summary.to_string(index=False))
+        path = os.path.join(OUTPUT_DIR, f"batch_backtest_{datetime.datetime.now().strftime('%Y%m%d')}.csv")
+        summary.to_csv(path, index=False, encoding='utf-8-sig')
+        print(f"{Color.GREEN}✅ 已保存至 {path}{Color.RESET}")
+    else:
+        print(f"{Color.RED}❌ 无成功回测的标的{Color.RESET}")
+
+
+# ==================== 新功能：参数寻优 ====================
+def parameter_optimization():
+    """菜单4：单只股票遍历 prob 阈值 × 止盈止损参数，输出对比表"""
+    print(f"\n{Color.PURPLE}===== 参数寻优 ====={Color.RESET}")
+    code = input(f"{Color.YELLOW}输入股票代码：{Color.RESET}").strip()
+    if not code:
+        return
+
+    df = get_v13_data(code, is_general=True)
+    if df is None or len(df) < 150:
+        print(f"{Color.RED}❌ 数据不足{Color.RESET}")
+        return
+    df = engineer_v13(df, code)
+
+    # 训练一次模型，复用
+    features = ['RSI', 'Vol_Ratio', 'Trend_Score', 'MA5_BIAS', 'MA20_BIAS',
+                '换手率', 'Vol_Change', 'ATR_Ratio', 'Industry']
+    train_start = pd.to_datetime("2023-06-01")
+    test_start = pd.to_datetime("2024-01-01")
+    train = df[(df['日期'] >= train_start) & (df['日期'] < test_start)]
+    test = df[df['日期'] >= test_start].copy()
+    if len(train) < 100 or len(test) < 50:
+        print(f"{Color.RED}❌ 训练/测试数据不足{Color.RESET}")
+        return
+
+    model = RandomForestClassifier(n_estimators=300, max_depth=8, random_state=42)
+    model.fit(train[features], train['Target'])
+    test['Prob'] = model.predict_proba(test[features])[:, 1]
+
+    # 参数网格
+    prob_grid = [0.45, 0.50, 0.55, 0.60]
+    sp_atr_grid = [1.0, 1.5, 2.0]
+    sl_atr_grid = [1.5, 2.0, 2.5]
+
+    print(f"{Color.BLUE}正在遍历 {len(prob_grid)*len(sp_atr_grid)*len(sl_atr_grid)} 组参数...{Color.RESET}")
+    results = []
+    for min_prob, sp_atr, sl_atr in itertools.product(prob_grid, sp_atr_grid, sl_atr_grid):
+        metrics = _backtest_with_params(test, min_prob, sp_atr, sl_atr)
+        if metrics:
+            results.append({
+                'min_prob': min_prob, '止盈ATR': sp_atr, '止损ATR': sl_atr,
+                **metrics
+            })
+
+    if not results:
+        print(f"{Color.RED}❌ 所有参数组合均失败{Color.RESET}")
+        return
+
+    summary = pd.DataFrame(results).sort_values('夏普比率', ascending=False)
+    print(f"\n{Color.GREEN}===== 参数寻优结果（按夏普降序） ====={Color.RESET}")
+    print(summary.head(10).to_string(index=False))
+    path = os.path.join(OUTPUT_DIR, f"param_opt_{code}_{datetime.datetime.now().strftime('%Y%m%d')}.csv")
+    summary.to_csv(path, index=False, encoding='utf-8-sig')
+    print(f"{Color.GREEN}✅ 已保存至 {path}{Color.RESET}")
+
+
+def _backtest_with_params(test, min_prob, sp_atr, sl_atr):
+    """简化版回测，仅返回关键指标（供参数寻优/策略对比复用）"""
+    positions = []
+    current_pos = 0.0
+    entry_price = 0.0
+    highest = 0.0
+
+    for i in range(len(test)):
+        row = test.iloc[i]
+        price = row['收盘']
+        atr = row['ATR']
+        prob = row['Prob']
+        trend = row['Trend_Score']
+        target = 0.0
+
+        if prob > min_prob:
+            if trend == 1.0:
+                target = 0.8
+            elif trend == 0.3:
+                target = 0.3
+        elif prob > 0.5:
+            target = current_pos
+
+        if current_pos > 0:
+            highest = max(highest, price)
+            if price < highest - sp_atr * atr:
+                target = 0.0
+            loss_rate = (price - entry_price) / entry_price if entry_price > 0 else 0
+            if loss_rate < -0.02 or price < entry_price - sl_atr * atr:
+                target = 0.0
+        else:
+            highest = price
+            entry_price = price
+
+        if target > current_pos:
+            entry_price = price
+        current_pos = min(target, 0.8)
+        positions.append(current_pos)
+
+    if not positions:
+        return None
+    test = test.copy()
+    test['Pos'] = positions
+    test['Strategy_Ret'] = test['Pos'] * test['Ret'] - test['Pos'].diff().abs().fillna(0) * 0.0012
+    test['Equity'] = (1 + test['Strategy_Ret']).cumprod() * 100000
+    final = test['Equity'].iloc[-1]
+    ret = final / 100000 - 1
+    sharpe = (test['Strategy_Ret'].mean() / (test['Strategy_Ret'].std() + 1e-8)) * np.sqrt(252)
+    mdd = ((test['Equity'] - test['Equity'].cummax()) / test['Equity'].cummax()).min()
+    win_rate = (test['Strategy_Ret'] > 0).mean()
+    return {
+        '收益率': f"{ret:.2%}", '夏普比率': round(sharpe, 4),
+        '最大回撤': f"{mdd:.2%}", '日胜率': f"{win_rate:.2%}"
+    }
+
+
+# ==================== 新功能：策略对比 ====================
+def strategy_comparison():
+    """菜单5：单只股票 + 多组参数并排对比"""
+    print(f"\n{Color.PURPLE}===== 策略对比 ====={Color.RESET}")
+    code = input(f"{Color.YELLOW}输入股票代码：{Color.RESET}").strip()
+    if not code:
+        return
+
+    print(f"{Color.CYAN}输入多组参数，每组格式：min_prob,止盈ATR,止损ATR{Color.RESET}")
+    print(f"{Color.CYAN}例如：0.5,1.5,2.0  多组用分号分隔{Color.RESET}")
+    user_input = input(f"{Color.YELLOW}参数组：{Color.RESET}").strip()
+    param_sets = []
+    for chunk in user_input.split(';'):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        try:
+            p, sp, sl = chunk.split(',')
+            param_sets.append((float(p), float(sp), float(sl)))
+        except ValueError:
+            print(f"{Color.RED}忽略无效组：{chunk}{Color.RESET}")
+
+    if not param_sets:
+        print(f"{Color.RED}❌ 无有效参数组{Color.RESET}")
+        return
+
+    df = get_v13_data(code, is_general=True)
+    if df is None or len(df) < 150:
+        print(f"{Color.RED}❌ 数据不足{Color.RESET}")
+        return
+    df = engineer_v13(df, code)
+
+    features = ['RSI', 'Vol_Ratio', 'Trend_Score', 'MA5_BIAS', 'MA20_BIAS',
+                '换手率', 'Vol_Change', 'ATR_Ratio', 'Industry']
+    train_start = pd.to_datetime("2023-06-01")
+    test_start = pd.to_datetime("2024-01-01")
+    train = df[(df['日期'] >= train_start) & (df['日期'] < test_start)]
+    test = df[df['日期'] >= test_start].copy()
+    if len(train) < 100 or len(test) < 50:
+        print(f"{Color.RED}❌ 训练/测试数据不足{Color.RESET}")
+        return
+
+    model = RandomForestClassifier(n_estimators=300, max_depth=8, random_state=42)
+    model.fit(train[features], train['Target'])
+    test['Prob'] = model.predict_proba(test[features])[:, 1]
+
+    rows = []
+    for i, (p, sp, sl) in enumerate(param_sets, 1):
+        m = _backtest_with_params(test, p, sp, sl)
+        if m:
+            rows.append({
+                '组别': f"组{i}", 'min_prob': p, '止盈ATR': sp, '止损ATR': sl,
+                **m
+            })
+        else:
+            rows.append({'组别': f"组{i}", 'min_prob': p, '止盈ATR': sp, '止损ATR': sl,
+                         '收益率': 'N/A', '夏普比率': 'N/A', '最大回撤': 'N/A', '日胜率': 'N/A'})
+
+    summary = pd.DataFrame(rows)
+    print(f"\n{Color.GREEN}===== 策略对比结果 ====={Color.RESET}")
+    print(summary.to_string(index=False))
+    path = os.path.join(OUTPUT_DIR, f"strategy_compare_{code}_{datetime.datetime.now().strftime('%Y%m%d')}.csv")
+    summary.to_csv(path, index=False, encoding='utf-8-sig')
+    print(f"{Color.GREEN}✅ 已保存至 {path}{Color.RESET}")
+
+
+# ==================== 新功能：Excel 导出 ====================
+def export_excel():
+    """菜单6：把最近一次回测/选股结果汇总到多 sheet Excel"""
+    try:
+        from openpyxl import Workbook
+    except ImportError:
+        print(f"{Color.RED}❌ 缺少 openpyxl，请先 pip install openpyxl{Color.RESET}")
+        return
+
+    print(f"\n{Color.PURPLE}===== Excel 导出 ====={Color.RESET}")
+    code = input(f"{Color.YELLOW}输入要导出的股票代码：{Color.RESET}").strip()
+    if not code:
+        return
+
+    df = get_v13_data(code, is_general=True)
+    if df is None:
+        print(f"{Color.RED}❌ 数据抓取失败{Color.RESET}")
+        return
+    df = engineer_v13(df, code)
+    bt = run_v13_engine(df, code, is_selection=False, general_model=None)
+    if bt is None:
+        print(f"{Color.RED}❌ 回测失败{Color.RESET}")
+        return
+
+    trade_records = []
+    pos_diff = bt['Pos'].diff().fillna(bt['Pos'].iloc[0])
+    entry_price = 0.0
+    for i in range(len(bt)):
+        delta = pos_diff.iloc[i]
+        if delta > 0.001:
+            entry_price = bt['收盘'].iloc[i]
+            trade_records.append({
+                '日期': bt['日期'].iloc[i].date(),
+                '类型': '开仓',
+                '价格': round(bt['收盘'].iloc[i], 2),
+                '仓位': f"{bt['Pos'].iloc[i]:.0%}",
+                '上涨概率': f"{bt['Prob'].iloc[i]:.2%}"
+            })
+        elif delta < -0.001:
+            exit_price = bt['收盘'].iloc[i]
+            ret = (exit_price - entry_price) / entry_price if entry_price > 0 else 0
+            trade_records.append({
+                '日期': bt['日期'].iloc[i].date(),
+                '类型': '平仓',
+                '价格': round(exit_price, 2),
+                '仓位': f"{bt['Pos'].iloc[i]:.0%}",
+                '本笔收益': f"{ret:.2%}"
+            })
+
+    # 汇总指标
+    summary = pd.DataFrame([{
+        '代码': code,
+        '最终净值': round(bt['Equity'].iloc[-1], 2),
+        '累计收益率': f"{bt['Equity'].iloc[-1]/100000 - 1:.2%}",
+        '基准收益': f"{bt['Base_Equity'].iloc[-1]/100000 - 1:.2%}",
+        '夏普比率': round((bt['Strategy_Ret'].mean() / (bt['Strategy_Ret'].std() + 1e-8)) * np.sqrt(252), 4),
+        '最大回撤': f"{((bt['Equity'] - bt['Equity'].cummax()) / bt['Equity'].cummax()).min():.2%}",
+        '日胜率': f"{(bt['Strategy_Ret'] > 0).mean():.2%}"
+    }])
+
+    path = os.path.join(OUTPUT_DIR, f"report_{code}_{datetime.datetime.now().strftime('%Y%m%d')}.xlsx")
+    with pd.ExcelWriter(path, engine='openpyxl') as writer:
+        summary.to_excel(writer, sheet_name='汇总指标', index=False)
+        bt[['日期', '收盘', 'Prob', 'Trend_Score', 'Pos', 'Strategy_Ret', 'Equity']].to_excel(
+            writer, sheet_name='每日回测', index=False)
+        pd.DataFrame(trade_records).to_excel(writer, sheet_name='交易记录', index=False)
+
+    print(f"{Color.GREEN}✅ Excel 报告已导出至：{path}{Color.RESET}")
+
+
+# ==================== 主菜单 ====================
+if __name__ == "__main__":
+    while True:
+        print(f"\n{Color.BLUE}{'=' * 80}{Color.RESET}")
+        print(f"{Color.BLUE}📈 股票量化策略 V22.0（增强版）{Color.RESET}")
+        print(f"{Color.BLUE}🔧 8维特征 + 通用模型 + 行业因子 + 参数调优{Color.RESET}")
+        print(f"{Color.BLUE}{'=' * 80}{Color.RESET}")
+        print(f"{Color.YELLOW}请选择功能：{Color.RESET}")
+        print(f"1. 单只股票回测")
+        print(f"2. 自动选股（含新手实操建议）")
+        print(f"3. 批量回测（多股票汇总）")
+        print(f"4. 参数寻优（grid search 一只股票）")
+        print(f"5. 策略对比（同股多参数并排）")
+        print(f"6. Excel 导出（多 sheet 报告）")
+        print(f"0. 退出")
+        choice = input(f"{Color.YELLOW}输入数字：{Color.RESET}").strip()
+
+        if choice == "1":
+            code = input(f"{Color.YELLOW}股票代码：{Color.RESET}").strip()
+            data = get_v13_data(code)
+            if data is not None:
+                data = engineer_v13(data, code)
+                run_v13_engine(data, code)
+        elif choice == "2":
+            auto_select_stocks()
+        elif choice == "3":
+            batch_backtest()
+        elif choice == "4":
+            parameter_optimization()
+        elif choice == "5":
+            strategy_comparison()
+        elif choice == "6":
+            export_excel()
+        elif choice == "0":
+            print(f"{Color.GREEN}再见！{Color.RESET}")
+            break
+        else:
+            print(f"{Color.RED}无效选择{Color.RESET}")
